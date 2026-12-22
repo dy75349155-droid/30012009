@@ -41,7 +41,7 @@
   <canvas id="outCanvas"></canvas>
   <canvas id="sampleCanvas" class="hidden-canvas"></canvas>
   <!-- Apni video ka naam "video.mp4" rakhein ya yahan change kar dein -->
-  <video id="videoEl" src="VID_22370304_010727_927.mp4" autoplay loop muted playsinline preload="auto" crossorigin="anonymous"></video>
+  <video id="videoEl" src="video.mp4" autoplay loop muted playsinline preload="auto" crossorigin="anonymous"></video>
 
   <script>
     const outCanvas = document.getElementById("outCanvas");
@@ -50,22 +50,30 @@
     const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
     const videoEl = document.getElementById("videoEl");
 
-    // Ultra-Tiny "kritika" Text Particle Settings
-    const WORD = "kritika";
-    const CONTRAST = 1.25;       // Sharpness (1.0 = original, 1.25 = crisp)
-    const IS_INVERTED = false;   // true = white background, false = black background
-    const TEXT_SIZE = 2;         // Micro particle font size (1.5 - 3 best for smooth look)
-    const STEP_X = 6.2;          // Horizontal gap between each "kritika" particle
-    const STEP_Y = 2.6;          // Vertical gap between each row
+    // Exact ASCII Character Set from the video (dark to bright)
+    const ASCII_CHARS = " .:-=+*#%@";
+    const CONTRAST = 1.35;       // Crisp B&W contrast
+    const CELL_W = 5.5;          // Horizontal spacing between ASCII chars
+    const CELL_H = 6.5;          // Vertical spacing between rows
+    const FONT_SIZE = 7;         // Crisp character size
 
     let zoom = 1;
     let targetZoom = 1;
+    let panX = 0;
+    let panY = 0;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
     let lastPinchDist = null;
     let cols = 0;
     let rows = 0;
 
+    // Particle gather animation state
+    let scatterOffsets = [];
+    let animStart = null;
+    const GATHER_DURATION = 2600; // 2.6 seconds fly-in animation
+
     function setCanvasSize(w, h) {
-      // High resolution rakha hai taaki zoom karne par chhota "kritika" sharp dikhe
       const maxDim = 1080;
       const ratio = Math.min(1, maxDim / Math.max(w, h));
       const finalW = Math.max(240, Math.round(w * ratio));
@@ -74,45 +82,67 @@
       outCanvas.width = finalW;
       outCanvas.height = finalH;
 
-      cols = Math.ceil(finalW / STEP_X);
-      rows = Math.ceil(finalH / STEP_Y);
+      cols = Math.ceil(finalW / CELL_W);
+      rows = Math.ceil(finalH / CELL_H);
       sampleCanvas.width = cols;
       sampleCanvas.height = rows;
+
+      // Pre-generate random starting positions for every character particle
+      scatterOffsets = new Float32Array(cols * rows * 2);
+      for (let i = 0; i < cols * rows; i++) {
+        scatterOffsets[i * 2] = (Math.random() - 0.5) * finalW * 1.4;
+        scatterOffsets[i * 2 + 1] = (Math.random() - 0.5) * finalH * 1.4;
+      }
+      animStart = performance.now();
     }
 
-    function renderFrame() {
-      // Smooth zoom transition (up to 40x to see tiny "kritika" particles)
+    function renderFrame(now) {
+      // Smooth zoom & pan
       zoom += (targetZoom - zoom) * 0.14;
-      outCanvas.style.transform = `scale(${zoom.toFixed(3)})`;
+      outCanvas.style.transform = `translate(${panX.toFixed(1)}px, ${panY.toFixed(1)}px) scale(${zoom.toFixed(3)})`;
 
       if (videoEl.readyState >= 2 && cols > 0 && rows > 0) {
         const w = outCanvas.width;
         const h = outCanvas.height;
 
+        // Calculate fly-in progress (0 = scattered, 1 = assembled)
+        let progress = 1;
+        if (animStart !== null) {
+          const elapsed = now - animStart;
+          progress = Math.min(1, elapsed / GATHER_DURATION);
+          // Smooth ease-out cubic
+          progress = 1 - Math.pow(1 - progress, 3);
+        }
+        const scatterAmount = 1 - progress;
+
         sampleCtx.drawImage(videoEl, 0, 0, cols, rows);
         const srcData = sampleCtx.getImageData(0, 0, cols, rows).data;
 
-        outCtx.fillStyle = IS_INVERTED ? "#ffffff" : "#000000";
+        outCtx.fillStyle = "#000000";
         outCtx.fillRect(0, 0, w, h);
 
-        outCtx.font = `600 ${TEXT_SIZE}px monospace`;
+        outCtx.font = `600 ${FONT_SIZE}px "Courier New", Courier, monospace`;
         outCtx.textBaseline = "top";
+        outCtx.fillStyle = "#ffffff";
 
-        // Har video particle literally "kritika" text ke roop mein draw hoga
+        const charLen = ASCII_CHARS.length - 1;
+
         for (let r = 0; r < rows; r++) {
-          const y = r * STEP_Y;
+          const baseY = r * CELL_H;
           for (let c = 0; c < cols; c++) {
-            const i = (r * cols + c) * 4;
+            const pIdx = r * cols + c;
+            const i = pIdx * 4;
             const lum = 0.299 * srcData[i] + 0.587 * srcData[i + 1] + 0.114 * srcData[i + 2];
             let v = (lum - 128) * CONTRAST + 128;
             v = v < 0 ? 0 : (v > 255 ? 255 : v);
-            if (IS_INVERTED) v = 255 - v;
 
-            const shade = Math.round(v);
-            if (shade > 12) {
-              outCtx.fillStyle = `rgb(${shade},${shade},${shade})`;
-              outCtx.fillText(WORD, c * STEP_X, y);
-            }
+            const charIdx = Math.floor((v / 255) * charLen);
+            const ch = ASCII_CHARS[charIdx];
+            if (ch === " ") continue;
+
+            const drawX = c * CELL_W + scatterOffsets[pIdx * 2] * scatterAmount;
+            const drawY = baseY + scatterOffsets[pIdx * 2 + 1] * scatterAmount;
+            outCtx.fillText(ch, drawX, drawY);
           }
         }
       }
@@ -120,14 +150,36 @@
       requestAnimationFrame(renderFrame);
     }
 
-    // Desktop scroll zoom (up to 40x)
+    // Desktop scroll zoom (up to 15x)
     window.addEventListener("wheel", (e) => {
       e.preventDefault();
-      targetZoom += e.deltaY * -0.008;
-      targetZoom = Math.max(1, Math.min(40, targetZoom));
+      targetZoom += e.deltaY * -0.005;
+      targetZoom = Math.max(1, Math.min(15, targetZoom));
+      if (targetZoom === 1) {
+        panX = 0;
+        panY = 0;
+      }
     }, { passive: false });
 
-    // Mobile pinch zoom (up to 40x)
+    // Desktop drag pan when zoomed in
+    window.addEventListener("mousedown", (e) => {
+      if (targetZoom > 1.05) {
+        isDragging = true;
+        dragStartX = e.clientX - panX;
+        dragStartY = e.clientY - panY;
+      }
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (isDragging) {
+        panX = e.clientX - dragStartX;
+        panY = e.clientY - dragStartY;
+      }
+    });
+    window.addEventListener("mouseup", () => {
+      isDragging = false;
+    });
+
+    // Mobile pinch zoom (up to 15x)
     window.addEventListener("touchmove", (e) => {
       if (e.touches.length === 2) {
         e.preventDefault();
@@ -135,7 +187,11 @@
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         const dist = Math.hypot(dx, dy);
         if (lastPinchDist !== null) {
-          targetZoom = Math.max(1, Math.min(40, targetZoom + (dist - lastPinchDist) * 0.04));
+          targetZoom = Math.max(1, Math.min(15, targetZoom + (dist - lastPinchDist) * 0.03));
+          if (targetZoom === 1) {
+            panX = 0;
+            panY = 0;
+          }
         }
         lastPinchDist = dist;
       }
@@ -150,8 +206,9 @@
       videoEl.play().catch(() => {});
     });
 
-    // Screen par kahin bhi click karne se play/pause
+    // Click to play/pause
     document.body.addEventListener("click", () => {
+      if (isDragging) return;
       if (videoEl.paused) {
         videoEl.play().catch(() => {});
       } else {
@@ -159,7 +216,12 @@
       }
     });
 
-    renderFrame();
+    // Double click to replay the scattered particle gather animation
+    window.addEventListener("dblclick", () => {
+      animStart = performance.now();
+    });
+
+    requestAnimationFrame(renderFrame);
   </script>
 </body>
 </html>
