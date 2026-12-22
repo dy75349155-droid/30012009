@@ -45,8 +45,8 @@
 <body>
   <canvas id="outCanvas"></canvas>
   <canvas id="sampleCanvas" class="hidden-canvas"></canvas>
-  <!-- Apni video ka naam "video.mp4" rakhein ya yahan change kar dein -->
-  <video id="videoEl" src="VID_22370304_010727_927.mp4" autoplay loop muted playsinline preload="auto" crossorigin="anonymous"></video>
+  <!-- Keep video named video.mp4 or update src below -->
+  <video id="videoEl" src="video.mp4" autoplay loop muted playsinline preload="auto" crossorigin="anonymous"></video>
 
   <script>
     const outCanvas = document.getElementById("outCanvas");
@@ -55,14 +55,14 @@
     const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
     const videoEl = document.getElementById("videoEl");
 
-    // Micro typography settings
+    // Ultra-small micro-typography settings
     const WORD = "kritika";
-    const FONT_SIZE = 7;          // Jitna chhota number, utna original look
-    const LINE_HEIGHT = 7;        // Rows ke beech ka gap
-    const CONTRAST = 1.25;        // Original detail & sharpness
-    const BRIGHTNESS_BOOST = 10;  // Light details ko clear rakhne ke liye
+    const FONT_SIZE = 3;          // Very small text size for smooth look
+    const LINE_HEIGHT = 3;        // Tight row spacing
+    const CONTRAST = 1.22;        // Balanced contrast
+    const BRIGHTNESS_BOOST = 8;
 
-    let charWidth = 4;
+    let charWidth = 2;
     let cols = 0;
     let rows = 0;
     let textLines = [];
@@ -80,37 +80,32 @@
     let lastPinchDist = null;
 
     function setupCanvas(w, h) {
-      // High resolution canvas taaki zoom karne par "kritika" razor-sharp dikhe
-      const maxDim = 1280;
+      const maxDim = 1440;
       const ratio = Math.min(1.5, maxDim / Math.max(w, h));
-      const finalW = Math.max(320, Math.round(w * ratio));
-      const finalH = Math.max(320, Math.round(h * ratio));
+      const finalW = Math.max(360, Math.round(w * ratio));
+      const finalH = Math.max(360, Math.round(h * ratio));
 
       outCanvas.width = finalW;
       outCanvas.height = finalH;
 
-      outCtx.font = `600 ${FONT_SIZE}px "Courier New", Courier, monospace`;
-      charWidth = Math.max(3.5, outCtx.measureText("k").width);
+      outCtx.font = `500 ${FONT_SIZE}px "Courier New", Courier, monospace`;
+      charWidth = Math.max(1.8, outCtx.measureText("k").width);
 
       cols = Math.ceil(finalW / charWidth);
       rows = Math.ceil(finalH / LINE_HEIGHT);
 
-      // Sample canvas grid size ke barabar taaki frame rate super smooth rahe
       sampleCanvas.width = cols;
       sampleCanvas.height = rows;
 
-      // Har row ke liye repeat hone wala "kritika kritika..." pattern
       textLines = [];
       const pattern = (WORD + " ").repeat(Math.ceil(cols / (WORD.length + 1)) + 2);
       for (let r = 0; r < rows; r++) {
-        // Thoda offset taaki text natural mosaic lage
         const offset = (r * 3) % (WORD.length + 1);
         textLines.push(pattern.slice(offset, offset + cols));
       }
     }
 
     function renderFrame() {
-      // Smooth zoom & pan animation
       zoom += (targetZoom - zoom) * 0.14;
       panX += (targetPanX - panX) * 0.14;
       panY += (targetPanY - panY) * 0.14;
@@ -123,10 +118,9 @@
         outCtx.fillStyle = "#000000";
         outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
 
-        outCtx.font = `600 ${FONT_SIZE}px "Courier New", Courier, monospace`;
+        outCtx.font = `500 ${FONT_SIZE}px "Courier New", Courier, monospace`;
         outCtx.textBaseline = "top";
 
-        // Har micro character ki brightness video pixel se match hogi
         for (let y = 0; y < rows; y++) {
           const line = textLines[y];
           const py = y * LINE_HEIGHT;
@@ -140,8 +134,7 @@
             let adj = (lum - 128) * CONTRAST + 128 + BRIGHTNESS_BOOST;
             adj = Math.max(0, Math.min(255, Math.round(adj)));
 
-            // Pure black pixels skip karne se speed aur contrast dono badhte hain
-            if (adj > 12) {
+            if (adj > 10) {
               outCtx.fillStyle = `rgb(${adj},${adj},${adj})`;
               outCtx.fillText(ch, x * charWidth, py);
             }
@@ -155,15 +148,15 @@
     // Desktop scroll zoom
     window.addEventListener("wheel", (e) => {
       e.preventDefault();
-      targetZoom += e.deltaY * -0.004;
-      targetZoom = Math.max(1, Math.min(10, targetZoom));
+      targetZoom += e.deltaY * -0.005;
+      targetZoom = Math.max(1, Math.min(18, targetZoom));
       if (targetZoom === 1) {
         targetPanX = 0;
         targetPanY = 0;
       }
     }, { passive: false });
 
-    // Desktop drag pan (jab zoomed in ho)
+    // Desktop drag pan when zoomed in
     window.addEventListener("mousedown", (e) => {
       if (targetZoom > 1.05) {
         isDragging = true;
@@ -198,7 +191,7 @@
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         const dist = Math.hypot(dx, dy);
         if (lastPinchDist !== null) {
-          targetZoom = Math.max(1, Math.min(10, targetZoom + (dist - lastPinchDist) * 0.025));
+          targetZoom = Math.max(1, Math.min(18, targetZoom + (dist - lastPinchDist) * 0.035));
           if (targetZoom === 1) {
             targetPanX = 0;
             targetPanY = 0;
@@ -217,14 +210,14 @@
       isDragging = false;
     });
 
-    // Double-click / double-tap se deep zoom toggle (seedha "kritika" dekhne ke liye)
+    // Double-click / double-tap zoom toggle
     window.addEventListener("dblclick", () => {
       if (targetZoom > 2) {
         targetZoom = 1;
         targetPanX = 0;
         targetPanY = 0;
       } else {
-        targetZoom = 6;
+        targetZoom = 10;
       }
     });
 
@@ -233,8 +226,7 @@
       videoEl.play().catch(() => {});
     });
 
-    // Click se play/pause
-    document.body.addEventListener("click", (e) => {
+    document.body.addEventListener("click", () => {
       if (!isDragging && videoEl.paused) {
         videoEl.play().catch(() => {});
       }
